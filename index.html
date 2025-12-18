@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>黑胶音乐播放器</title>
+  <style>
+    :root {
+      --bg: radial-gradient(circle at 20% 20%, #1f1f2d, #0d0d15 55%);
+      --accent: #56d4c2;
+      --accent-soft: rgba(86, 212, 194, 0.18);
+      --accent-strong: rgba(86, 212, 194, 0.6);
+      --text: #e9eef5;
+      --muted: #97a0b3;
+      --card: rgba(255, 255, 255, 0.04);
+      --card-strong: rgba(16, 20, 34, 0.72);
+      --shadow: 0 25px 80px rgba(0, 0, 0, 0.45);
+      --stroke: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 18px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      width: 460px;
+      height: 460px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: -1;
+      filter: blur(45px);
+      opacity: 0.35;
+    }
+
+    body::before {
+      top: -160px;
+      left: -120px;
+      background: radial-gradient(circle, rgba(86, 212, 194, 0.6), transparent 70%);
+    }
+
+    body::after {
+      bottom: -180px;
+      right: -140px;
+      background: radial-gradient(circle, rgba(60, 112, 255, 0.45), transparent 70%);
+    }
+
+    .app {
+      width: min(1100px, 100%);
+      background: var(--card);
+      border: 1px solid var(--stroke);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 28px;
+      backdrop-filter: blur(10px);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      gap: 12px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: 0.5px;
+      font-family: "STKaiti", "Kaiti SC", "Songti SC", serif;
+    }
+
+    .badge {
+      background: rgba(86, 212, 194, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(86, 212, 194, 0.5);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      letter-spacing: 0.3px;
+    }
+
+    .player {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.1fr);
+      gap: 26px;
+      align-items: start;
+    }
+
+    .vinyl-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vinyl {
+      width: min(360px, 90vw);
+      aspect-ratio: 1 / 1;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 50%, #111118 0%, #0f0f16 55%, #06060b 70%),
+        repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 4px);
+      box-shadow:
+        inset 0 0 0 18px #0b0b12,
+        inset 0 0 15px rgba(0, 0, 0, 0.8),
+        0 20px 50px rgba(0, 0, 0, 0.55);
+      position: relative;
+      animation: spin 9s linear infinite;
+      animation-play-state: paused;
+      transition: transform 0.4s ease;
+      overflow: hidden;
+    }
+
+    .vinyl.playing {
+      animation-play-state: running;
+      transform: scale(1.02);
+    }
+
+    .cover {
+      position: absolute;
+      inset: 50%;
+      width: 60%;
+      aspect-ratio: 1 / 1;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      overflow: hidden;
+      box-shadow:
+        0 10px 18px rgba(0, 0, 0, 0.25),
+        inset 0 0 12px rgba(0, 0, 0, 0.4);
+    }
+
+    .cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .meta {
+      padding: 12px;
+    }
+
+    .eyebrow {
+      margin: 0;
+      letter-spacing: 2px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .title {
+      margin: 6px 0 4px;
+      font-size: 28px;
+      letter-spacing: 0.6px;
+      font-family: "STKaiti", "Kaiti SC", "Songti SC", serif;
+    }
+
+    .artist {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-weight: 600;
+      letter-spacing: 0.4px;
+    }
+
+    .progress {
+      display: grid;
+      grid-template-columns: 62px 1fr 62px;
+      align-items: center;
+      gap: 12px;
+      margin: 10px 0 16px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar {
+      position: relative;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      cursor: pointer;
+      box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    .fill {
+      position: absolute;
+      inset: 0;
+      width: 0%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), #3c70ff);
+      box-shadow: 0 4px 10px rgba(86, 212, 194, 0.5);
+      transition: width 0.08s linear;
+    }
+
+    .lyrics {
+      height: 220px;
+      overflow: auto;
+      border: 1px solid var(--stroke);
+      border-radius: 14px;
+      padding: var(--lyrics-padding, 14px) 16px;
+      background: rgba(255, 255, 255, 0.03);
+      line-height: 1.6;
+      box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.2);
+      scroll-behavior: smooth;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .lyrics p {
+      margin: 0;
+    }
+
+    .lyric-line {
+      margin: 0;
+      text-align: center;
+      color: var(--muted);
+      opacity: 0.8;
+      letter-spacing: 0.3px;
+      transition: color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .lyric-line.active {
+      color: var(--accent);
+      font-weight: 700;
+      opacity: 1;
+      transform: scale(1.03);
+    }
+
+    .lyrics::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .lyrics::-webkit-scrollbar-thumb {
+      background: rgba(86, 212, 194, 0.35);
+      border-radius: 10px;
+    }
+
+    .lyrics::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .playlist-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 12, 20, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 20;
+    }
+
+    .playlist-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .playlist {
+      border: 1px solid var(--stroke);
+      border-radius: 16px;
+      padding: 16px;
+      background: var(--card-strong);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: min(360px, 92vw);
+      max-height: min(70vh, 520px);
+      transform: translateX(24px);
+      transition: transform 0.25s ease;
+    }
+
+    .playlist-overlay.show .playlist {
+      transform: translateX(0);
+    }
+
+    .playlist-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .playlist-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .playlist-header h3 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .playlist-count {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.4px;
+    }
+
+    .playlist-hint {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .playlist-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: auto;
+    }
+
+    .playlist-list::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .playlist-list::-webkit-scrollbar-thumb {
+      background: rgba(86, 212, 194, 0.28);
+      border-radius: 10px;
+    }
+
+    .playlist-entry {
+      margin: 0;
+    }
+
+    button.playlist-item {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      font-size: 14px;
+      box-shadow: none;
+      transition: border-color 0.2s ease, transform 0.2s ease, background 0.2s ease;
+    }
+
+    button.playlist-item:hover {
+      border-color: var(--accent-strong);
+      background: rgba(86, 212, 194, 0.12);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    button.playlist-item:focus-visible {
+      outline: 2px solid rgba(86, 212, 194, 0.7);
+      outline-offset: 2px;
+    }
+
+    button.playlist-item.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: inset 0 0 0 1px rgba(86, 212, 194, 0.4);
+    }
+
+    .playlist-index {
+      min-width: 28px;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .playlist-song {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .playlist-song-title {
+      font-size: 14px;
+      letter-spacing: 0.3px;
+    }
+
+    .playlist-song-artist {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .playlist-status {
+      margin-left: auto;
+      font-size: 11px;
+      color: #0b2a2f;
+      background: rgba(86, 212, 194, 0.8);
+      border-radius: 999px;
+      padding: 3px 8px;
+      letter-spacing: 0.4px;
+      font-weight: 600;
+    }
+
+    .playlist-status:empty {
+      display: none;
+    }
+
+    body.playlist-open {
+      overflow: hidden;
+    }
+
+    button {
+      border: 1px solid var(--stroke);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    button:hover {
+      border-color: rgba(86, 212, 194, 0.7);
+      color: #000814;
+      background: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(1px) scale(0.99);
+    }
+
+    button.ghost-button {
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      box-shadow: none;
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--stroke);
+    }
+
+    button.ghost-button:hover {
+      border-color: var(--accent-strong);
+      background: var(--accent);
+      color: #08131b;
+      transform: translateY(-1px);
+    }
+
+    button.ghost-button:active {
+      transform: translateY(0);
+    }
+
+    @keyframes spin {
+      from {
+        transform: rotate(0deg);
+      }
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>陈嘉涛 25216950523</h1>
+      <div class="header-actions">
+        <div class="badge">灰太狼大王曲库</div>
+        <button class="ghost-button" id="openPlaylistBtn" type="button">播放列表</button>
+      </div>
+    </div>
+    <div class="player">
+      <div class="vinyl-wrap">
+        <div class="vinyl" id="vinyl">
+          <div class="cover" id="cover">
+            <img id="coverImg" src="" alt="cover" />
+          </div>
+        </div>
+      </div>
+      <div class="meta">
+        <p class="eyebrow">正在播放</p>
+        <h2 class="title" id="title">加载中...</h2>
+        <p class="artist" id="artist"></p>
+        <div class="progress">
+          <span id="currentTime">00:00</span>
+          <div class="bar" id="progressBar">
+            <div class="fill" id="progressFill"></div>
+          </div>
+          <span id="duration">00:00</span>
+        </div>
+        <div class="lyrics" id="lyrics"></div>
+        <div class="controls">
+          <button id="prevBtn">上一首</button>
+          <button id="playBtn">播放</button>
+          <button id="nextBtn">下一首</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+  <div class="playlist-overlay" id="playlistOverlay" aria-hidden="true">
+    <aside class="playlist" role="dialog" aria-label="播放列表">
+      <div class="playlist-header">
+        <div class="playlist-title-group">
+          <h3>播放列表</h3>
+          <span class="playlist-count" id="playlistCount">0 首</span>
+        </div>
+        <button class="ghost-button" id="closePlaylistBtn" type="button">关闭</button>
+      </div>
+      <p class="playlist-hint">点击歌曲切换播放</p>
+      <ul class="playlist-list" id="playlist" aria-label="歌曲列表"></ul>
+    </aside>
+  </div>
+
+  <script>
+    const parseTime = (str) => {
+      const [m, s] = str.split(":");
+      return Number(m) * 60 + Number(s);
+    };
+
+    const timedLyricsTrack1 = [
+      { time: parseTime("00:00.0"), text: "一次就好 - 杨宗纬 (Aska Yang)" },
+      { time: parseTime("00:06.54"), text: "词：陈曦" },
+      { time: parseTime("00:13.09"), text: "曲：董冬冬" },
+      { time: parseTime("00:19.64"), text: "编曲：董冬冬" },
+      { time: parseTime("00:26.19"), text: "想看你笑" },
+      { time: parseTime("00:28.93"), text: "想和你闹" },
+      { time: parseTime("00:31.08"), text: "想拥你入我怀抱" },
+      { time: parseTime("00:37.0"), text: "上一秒红着脸在争吵" },
+      { time: parseTime("00:42.3"), text: "下一秒转身就能和好" },
+      { time: parseTime("00:48.66"), text: "不怕你哭" },
+      { time: parseTime("00:51.47"), text: "不怕你叫" },
+      { time: parseTime("00:53.55"), text: "因为你是我的骄傲" },
+      { time: parseTime("00:59.07"), text: "一双眼睛追着你乱跑" },
+      { time: parseTime("01:04.94"), text: "一颗心早已经准备好" },
+      { time: parseTime("01:16.28"), text: "一次就好我带你去看天荒地老" },
+      { time: parseTime("01:22.11"), text: "在阳光灿烂的日子里开怀大笑" },
+      { time: parseTime("01:27.86"), text: "在自由自在的空气里吵吵闹闹" },
+      { time: parseTime("01:33.16"), text: "你可知道我唯一的想要" },
+      { time: parseTime("01:38.83"), text: "世界还小我陪你去到天涯海角" },
+      { time: parseTime("01:44.869995"), text: "在没有烦恼的角落里停止寻找" },
+      { time: parseTime("01:50.43"), text: "在无忧无虑的时光里慢慢变老" },
+      { time: parseTime("01:55.91"), text: "你可知道我全部的心跳" },
+      { time: parseTime("02:01.1"), text: "随你跳" },
+      { time: parseTime("02:24.63"), text: "想看你笑" },
+      { time: parseTime("02:27.45999"), text: "想和你闹" },
+      { time: parseTime("02:29.63"), text: "想拥你入我怀抱" },
+      { time: parseTime("02:35.24"), text: "上一秒红着脸在争吵" },
+      { time: parseTime("02:40.95"), text: "下一秒转身就能和好" },
+      { time: parseTime("02:47.32"), text: "不怕你哭" },
+      { time: parseTime("02:50.12"), text: "不怕你叫" },
+      { time: parseTime("02:52.09"), text: "因为你是我的骄傲" },
+      { time: parseTime("02:57.83"), text: "一双眼睛追着你乱跑" },
+      { time: parseTime("03:03.5"), text: "一颗心早已经准备好" },
+      { time: parseTime("03:14.87"), text: "一次就好我带你去看天荒地老" },
+      { time: parseTime("03:20.70999"), text: "在阳光灿烂的日子里开怀大笑" },
+      { time: parseTime("03:26.44"), text: "在自由自在的空气里吵吵闹闹" },
+      { time: parseTime("03:31.72"), text: "你可知道我唯一的想要" },
+      { time: parseTime("03:37.31"), text: "世界还小我陪你去到天涯海角" },
+      { time: parseTime("03:43.4"), text: "在没有烦恼的角落里停止寻找" },
+      { time: parseTime("03:49.03"), text: "在无忧无虑的时光里慢慢变老" },
+      { time: parseTime("03:57.11"), text: "你可知道我全部的心跳" },
+      { time: parseTime("04:05.2"), text: "随你跳" }
+    ];
+
+    const timedLyricsTrack2 = [
+      { time: parseTime("00:00.0"), text: "其实都没有 - 杨宗纬 (Aska Yang)" },
+      { time: parseTime("00:04.02"), text: "词：杨宗纬" },
+      { time: parseTime("00:08.04"), text: "曲：伍冠谚/易桀齐" },
+      { time: parseTime("00:12.06"), text: "编曲：于京延" },
+      { time: parseTime("00:16.08"), text: "从什么都没有的地方" },
+      { time: parseTime("00:19.52"), text: "到什么都没有的地方" },
+      { time: parseTime("00:22.53"), text: "我们 像没发生事一样" },
+      { time: parseTime("00:25.82"), text: "自顾地 走在路上" },
+      { time: parseTime("00:30.07"), text: "忘掉了的人只是泡沫" },
+      { time: parseTime("00:33.49"), text: "用双手轻轻一触就破" },
+      { time: parseTime("00:36.58"), text: "泛黄 有他泛黄的理由" },
+      { time: parseTime("00:40.09"), text: "思念将 越来越薄" },
+      { time: parseTime("00:43.3"), text: "你微风中浮现的从前的面容" },
+      { time: parseTime("00:46.96"), text: "已被吹送到天空" },
+      { time: parseTime("00:50.37"), text: "我在脚步急促的城市之中" },
+      { time: parseTime("00:54.16"), text: "依然一个人生活" },
+      { time: parseTime("00:57.69"), text: "我也曾经憧憬过 后来没结果" },
+      { time: parseTime("01:01.32"), text: "只能靠一首歌真的在说我" },
+      { time: parseTime("01:04.78"), text: "是用那种特别干哑的喉咙" },
+      { time: parseTime("01:08.06"), text: "唱着淡淡的哀愁" },
+      { time: parseTime("01:11.43"), text: "我也曾经做梦过 后来更寂寞" },
+      { time: parseTime("01:15.45"), text: "我们能留下的其实都没有" },
+      { time: parseTime("01:18.9"), text: "原谅我用特别沧桑的喉咙" },
+      { time: parseTime("01:22.24"), text: "假装我很怀旧 假装我很痛" },
+      { time: parseTime("01:44.36"), text: "从什么都没有的地方" },
+      { time: parseTime("01:47.66"), text: "到什么都没有的地方" },
+      { time: parseTime("01:50.6"), text: "我们 像没发生事一样" },
+      { time: parseTime("01:54.130005"), text: "自顾地 走在路上" },
+      { time: parseTime("01:58.41"), text: "忘掉了的人只是泡沫" },
+      { time: parseTime("02:01.78"), text: "用双手轻轻一触就破" },
+      { time: parseTime("02:04.84"), text: "泛黄 有他泛黄的理由" },
+      { time: parseTime("02:08.3"), text: "思念将 越来越薄" },
+      { time: parseTime("02:11.6"), text: "你微风中浮现的从前的面容" },
+      { time: parseTime("02:15.31"), text: "已被吹送到天空" },
+      { time: parseTime("02:18.69"), text: "我在脚步急促的城市之中" },
+      { time: parseTime("02:22.20999"), text: "依然一个人生活" },
+      { time: parseTime("02:29.26"), text: "我也曾经憧憬过 后来没结果" },
+      { time: parseTime("02:33.03"), text: "只能靠一首歌真的在说我" },
+      { time: parseTime("02:36.41"), text: "是用那种特别干哑的喉咙" },
+      { time: parseTime("02:39.79001"), text: "唱着淡淡的哀愁" },
+      { time: parseTime("02:43.2"), text: "我也曾经做梦过 后来更寂寞" },
+      { time: parseTime("02:47.18"), text: "我们能留下的其实都没有" },
+      { time: parseTime("02:50.61"), text: "原谅我用特别沧桑的喉咙" },
+      { time: parseTime("02:54.11"), text: "假装我很怀旧 假装我很痛" },
+      { time: parseTime("03:01.03"), text: "我也曾经憧憬过 后来没结果" },
+      { time: parseTime("03:04.84"), text: "只能靠一首歌真的在说我" },
+      { time: parseTime("03:08.25"), text: "是用那种特别干哑的喉咙" },
+      { time: parseTime("03:11.56"), text: "唱着淡淡的哀愁" },
+      { time: parseTime("03:15.12"), text: "我也曾经做梦过 后来更寂寞" },
+      { time: parseTime("03:18.95"), text: "我们能留下的其实都没有" },
+      { time: parseTime("03:22.43"), text: "原谅我用特别沧桑的喉咙" },
+      { time: parseTime("03:25.79001"), text: "假装我很怀旧 假装我很痛" },
+      { time: parseTime("03:33.04001"), text: "其实我真的很怀旧 而且也很痛" }
+    ];
+
+    const timedLyricsTrack3 = [
+      { time: parseTime("00:00.0"), text: "风吹麦浪 - 李健" },
+      { time: parseTime("00:03.76"), text: "词：李健" },
+      { time: parseTime("00:07.53"), text: "曲：李健" },
+      { time: parseTime("00:11.29"), text: "编曲：王璐" },
+      { time: parseTime("00:15.06"), text: "远处蔚蓝天空下" },
+      { time: parseTime("00:17.04"), text: "涌动着金色的麦浪" },
+      { time: parseTime("00:22.03"), text: "就在那里曾是你和我" },
+      { time: parseTime("00:25.59"), text: "爱过的地方" },
+      { time: parseTime("00:28.59"), text: "当微风带着收获的味道" },
+      { time: parseTime("00:32.53"), text: "吹向我脸庞" },
+      { time: parseTime("00:35.81"), text: "想起你轻柔的话语" },
+      { time: parseTime("00:39.18"), text: "曾打湿我眼眶" },
+      { time: parseTime("01:10.59"), text: "我们曾在田野里歌唱" },
+      { time: parseTime("01:14.270004"), text: "在冬季盼望" },
+      { time: parseTime("01:17.55"), text: "却没能等到阳光下" },
+      { time: parseTime("01:21.04"), text: "这秋天的景象" },
+      { time: parseTime("01:24.33"), text: "就让失散的誓言飞舞吧" },
+      { time: parseTime("01:28.17"), text: "随西风飘荡" },
+      { time: parseTime("01:31.45"), text: "就像你柔软的长发" },
+      { time: parseTime("01:34.91"), text: "曾芬芳我梦乡" },
+      { time: parseTime("02:20.17"), text: "远处蔚蓝天空下" },
+      { time: parseTime("02:21.99"), text: "涌动着金色的麦浪" },
+      { time: parseTime("02:27.11"), text: "就在那里曾是你和我" },
+      { time: parseTime("02:30.77"), text: "爱过的地方" },
+      { time: parseTime("02:33.95999"), text: "当微风带着收获的味道" },
+      { time: parseTime("02:37.70999"), text: "吹向我脸庞" },
+      { time: parseTime("02:41.06"), text: "想起你轻柔的话语" },
+      { time: parseTime("02:44.47"), text: "曾打湿我眼眶" },
+      { time: parseTime("03:16.15"), text: "我们曾在田野里歌唱" },
+      { time: parseTime("03:19.73"), text: "在冬季盼望" },
+      { time: parseTime("03:22.97"), text: "却没能等到阳光下" },
+      { time: parseTime("03:26.35"), text: "这秋天的景象" },
+      { time: parseTime("03:29.76"), text: "就让失散的誓言飞舞吧" },
+      { time: parseTime("03:33.65"), text: "随西风飘荡" },
+      { time: parseTime("03:36.94"), text: "就像你柔软的长发" },
+      { time: parseTime("03:40.31"), text: "曾芬芳我梦乡" }
+    ];
+
+    const timedLyricsTrack4 = [
+      { time: parseTime("00:00.0"), text: "假如爱有天意 - 李健" },
+      { time: parseTime("00:10.16"), text: "词：李健" },
+      { time: parseTime("00:20.33"), text: "曲：Yoo Young Seok" },
+      { time: parseTime("00:30.5"), text: "当天边那颗星出现" },
+      { time: parseTime("00:36.68"), text: "你可知我又开始想念" },
+      { time: parseTime("00:42.52"), text: "有多少爱恋只能遥遥相望" },
+      { time: parseTime("00:49.67"), text: "就像月光洒向海面" },
+      { time: parseTime("00:56.62"), text: "年少的我们曾以为" },
+      { time: parseTime("01:02.68"), text: "相爱的人就能到永远" },
+      { time: parseTime("01:08.97"), text: "当我们相信情到深处在一起" },
+      { time: parseTime("01:15.84"), text: "听不见风中的叹息" },
+      { time: parseTime("01:21.78"), text: "谁知道爱是什么" },
+      { time: parseTime("01:28.91"), text: "短暂的相遇却念念不忘" },
+      { time: parseTime("01:34.86"), text: "用尽一生的时间" },
+      { time: parseTime("01:42.56"), text: "竟学不会遗忘" },
+      { time: parseTime("02:15.3"), text: "如今我们已天各一方" },
+      { time: parseTime("02:21.17"), text: "生活得像周围人一样" },
+      { time: parseTime("02:27.41"), text: "眼前人给我最信任的依赖" },
+      { time: parseTime("02:34.20999"), text: "但愿你被温柔对待" },
+      { time: parseTime("02:39.64"), text: "多少恍惚的时候" },
+      { time: parseTime("02:47.51"), text: "仿佛看见你在人海川流" },
+      { time: parseTime("02:53.36"), text: "隐约中你已浮现" },
+      { time: parseTime("03:00.84"), text: "一转眼又不见" },
+      { time: parseTime("03:29.74"), text: "短暂的相遇却念念不忘" },
+      { time: parseTime("03:35.9"), text: "多少恍惚的时候" },
+      { time: parseTime("03:42.99"), text: "仿佛看见你在人海川流" },
+      { time: parseTime("03:49.02"), text: "隐约中你已浮现" },
+      { time: parseTime("04:02.47"), text: "一转眼又不见" },
+      { time: parseTime("04:13.25"), text: "当天边那颗星出现" },
+      { time: parseTime("04:19.65"), text: "你可知我又开始想念" },
+      { time: parseTime("04:26.34"), text: "有多少爱恋今生无处安放" },
+      { time: parseTime("04:33.12"), text: "冥冥中什么已改变" },
+      { time: parseTime("04:40.38"), text: "月光如春风拂面" }
+    ];
+
+    const timedLyricsTrack5 = [
+      { time: parseTime("00:00.0"), text: "传奇 - 李健" },
+      { time: parseTime("00:08.86"), text: "词：左右" },
+      { time: parseTime("00:17.73"), text: "曲：李健" },
+      { time: parseTime("00:26.59"), text: "编曲：李健" },
+      { time: parseTime("00:35.46"), text: "只是因为在人群中多看了你一眼" },
+      { time: parseTime("00:42.95"), text: "再也没能忘掉你容颜" },
+      { time: parseTime("00:50.54"), text: "梦想着偶然能有一天再相见" },
+      { time: parseTime("00:57.78"), text: "从此我开始孤单思念" },
+      { time: parseTime("01:04.75"), text: "想你时你在天边" },
+      { time: parseTime("01:11.99"), text: "想你时你在眼前" },
+      { time: parseTime("01:19.72"), text: "想你时你在脑海" },
+      { time: parseTime("01:27.03"), text: "想你时你在心田" },
+      { time: parseTime("01:35.47"), text: "宁愿相信我们前世有约" },
+      { time: parseTime("01:41.770004"), text: "今生的爱情故事不会再改变" },
+      { time: parseTime("01:50.380005"), text: "宁愿用这一生等你发现" },
+      { time: parseTime("01:56.81"), text: "我一直在你身旁" },
+      { time: parseTime("01:59.490005"), text: "从未走远" },
+      { time: parseTime("02:38.18"), text: "只是因为在人群中多看了你一眼" },
+      { time: parseTime("02:45.54001"), text: "再也没能忘掉你容颜" },
+      { time: parseTime("02:53.09"), text: "梦想着偶然能有一天再相见" },
+      { time: parseTime("03:00.58"), text: "从此我开始孤单思念" },
+      { time: parseTime("03:07.57"), text: "想你时你在天边" },
+      { time: parseTime("03:14.93"), text: "想你时你在眼前" },
+      { time: parseTime("03:22.55"), text: "想你时你在脑海" },
+      { time: parseTime("03:29.91"), text: "想你时你在心田" },
+      { time: parseTime("03:38.14"), text: "宁愿相信我们前世有约" },
+      { time: parseTime("03:44.26"), text: "今生的爱情故事不会再改变" },
+      { time: parseTime("03:53.0"), text: "宁愿用这一生等你发现" },
+      { time: parseTime("03:59.45"), text: "我一直在你身旁" },
+      { time: parseTime("04:01.95"), text: "从未走远" },
+      { time: parseTime("04:08.3"), text: "宁愿相信我们前世有约" },
+      { time: parseTime("04:14.42"), text: "今生的爱情故事不会再改变" },
+      { time: parseTime("04:23.28"), text: "宁愿用这一生等你发现" },
+      { time: parseTime("04:29.39"), text: "我一直在你身旁" },
+      { time: parseTime("04:31.95"), text: "从未走远" },
+      { time: parseTime("04:38.16"), text: "只是因为在人群中多看了你一眼" }
+    ];
+
+    const tracks = [
+      {
+        title: "一次就好",
+        artist: "杨宗纬",
+        src: "music/111.mp3",
+        timedLyrics: timedLyricsTrack1,
+        cover: "pic/111.jpeg"
+      },
+      {
+        title: "其实都没有",
+        artist: "杨宗纬",
+        src: "music/222.mp3",
+        timedLyrics: timedLyricsTrack2,
+        cover: "pic/222.jpeg"
+      },
+      {
+        title: "风吹麦浪",
+        artist: "李健",
+        src: "music/333.mp3",
+        timedLyrics: timedLyricsTrack3,
+        cover: "pic/333.jpeg"
+      },
+      {
+        title: "假如爱有天意",
+        artist: "李健",
+        src: "music/444.mp3",
+        timedLyrics: timedLyricsTrack4,
+        cover: "pic/444.jpeg"
+      },
+      {
+        title: "传奇",
+        artist: "李健",
+        src: "music/555.mp3",
+        timedLyrics: timedLyricsTrack5,
+        cover: "pic/555.jpeg"
+      }
+    ];
+
+    const audio = document.getElementById("audio");
+    const titleEl = document.getElementById("title");
+    const artistEl = document.getElementById("artist");
+    const lyricsEl = document.getElementById("lyrics");
+    const playBtn = document.getElementById("playBtn");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const vinyl = document.getElementById("vinyl");
+    const progressBar = document.getElementById("progressBar");
+    const progressFill = document.getElementById("progressFill");
+    const currentTimeEl = document.getElementById("currentTime");
+    const durationEl = document.getElementById("duration");
+    const coverImg = document.getElementById("coverImg");
+    const playlistEl = document.getElementById("playlist");
+    const playlistCountEl = document.getElementById("playlistCount");
+    const playlistOverlay = document.getElementById("playlistOverlay");
+    const openPlaylistBtn = document.getElementById("openPlaylistBtn");
+    const closePlaylistBtn = document.getElementById("closePlaylistBtn");
+
+    let currentIndex = 0;
+    let currentTimedLyrics = null;
+    let activeLyricIndex = -1;
+    const baseLyricsPadding = 14;
+
+    function centerLine(lineEl) {
+      if (!lineEl) return;
+      lineEl.scrollIntoView({ block: "center", behavior: "smooth", inline: "nearest" });
+    }
+
+    function applyCenterLyricPadding() {
+      const sampleLine = lyricsEl.querySelector(".lyric-line");
+      if (!sampleLine) {
+        lyricsEl.style.setProperty("--lyrics-padding", `${baseLyricsPadding}px`);
+        return;
+      }
+      const containerHeight = lyricsEl.clientHeight;
+      const lineHeight = sampleLine.getBoundingClientRect().height || 0;
+      const targetPadding = Math.max((containerHeight - lineHeight) / 2, baseLyricsPadding);
+      lyricsEl.style.setProperty("--lyrics-padding", `${targetPadding}px`);
+    }
+
+    function renderStaticLyrics(text) {
+      lyricsEl.innerHTML = text
+        .split("\n")
+        .map(line => `<p>${line}</p>`)
+        .join("");
+      currentTimedLyrics = null;
+      activeLyricIndex = -1;
+      lyricsEl.style.setProperty("--lyrics-padding", `${baseLyricsPadding}px`);
+    }
+
+    function renderTimedLyrics(lines) {
+      currentTimedLyrics = lines;
+      activeLyricIndex = -1;
+      const fragment = document.createDocumentFragment();
+      lines.forEach((line, index) => {
+        const p = document.createElement("p");
+        p.className = "lyric-line";
+        p.dataset.index = index;
+        p.dataset.time = line.time;
+        p.textContent = line.text;
+        fragment.appendChild(p);
+      });
+      lyricsEl.innerHTML = "";
+      lyricsEl.appendChild(fragment);
+      lyricsEl.scrollTop = 0;
+      applyCenterLyricPadding();
+      syncTimedLyrics(0);
+    }
+
+    function syncTimedLyrics(currentTime = 0) {
+      if (!currentTimedLyrics || !currentTimedLyrics.length) return;
+      const targetIndex = currentTimedLyrics.findIndex(line => currentTime < line.time - 0.15);
+      const indexToUse =
+        targetIndex === -1 ? currentTimedLyrics.length - 1 : Math.max(targetIndex - 1, 0);
+
+      if (indexToUse === activeLyricIndex) return;
+
+      const prev = lyricsEl.querySelector(".lyric-line.active");
+      if (prev) prev.classList.remove("active");
+
+      const next = lyricsEl.querySelector(`.lyric-line[data-index="${indexToUse}"]`);
+      if (next) {
+        next.classList.add("active");
+        centerLine(next);
+      }
+
+      activeLyricIndex = indexToUse;
+    }
+
+    function formatTime(sec) {
+      if (!Number.isFinite(sec)) return "00:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function renderPlaylist() {
+      playlistEl.innerHTML = "";
+      tracks.forEach((track, index) => {
+        const entry = document.createElement("li");
+        entry.className = "playlist-entry";
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "playlist-item";
+        button.dataset.index = String(index);
+
+        const number = document.createElement("span");
+        number.className = "playlist-index";
+        number.textContent = String(index + 1).padStart(2, "0");
+
+        const song = document.createElement("span");
+        song.className = "playlist-song";
+
+        const songTitle = document.createElement("span");
+        songTitle.className = "playlist-song-title";
+        songTitle.textContent = track.title;
+
+        const songArtist = document.createElement("span");
+        songArtist.className = "playlist-song-artist";
+        songArtist.textContent = track.artist;
+
+        const status = document.createElement("span");
+        status.className = "playlist-status";
+
+        song.appendChild(songTitle);
+        song.appendChild(songArtist);
+        button.appendChild(number);
+        button.appendChild(song);
+        button.appendChild(status);
+        entry.appendChild(button);
+        playlistEl.appendChild(entry);
+
+        button.addEventListener("click", () => {
+          if (index === currentIndex) {
+            if (audio.paused) {
+              audio.play();
+            } else {
+              audio.pause();
+            }
+            setPlaylistOpen(false);
+            return;
+          }
+          loadTrack(index, true);
+          setPlaylistOpen(false);
+        });
+      });
+      playlistCountEl.textContent = `${tracks.length} 首`;
+      updatePlaylistActive();
+    }
+
+    function updatePlaylistActive() {
+      const items = playlistEl.querySelectorAll(".playlist-item");
+      items.forEach((item) => {
+        const index = Number(item.dataset.index);
+        const isActive = index === currentIndex;
+        item.classList.toggle("active", isActive);
+        item.setAttribute("aria-current", isActive ? "true" : "false");
+        const status = item.querySelector(".playlist-status");
+        if (!status) return;
+        status.textContent = isActive ? (audio.paused ? "当前" : "播放中") : "";
+      });
+    }
+
+    function updatePlayState() {
+      const isPlaying = !audio.paused;
+      playBtn.textContent = isPlaying ? "暂停" : "播放";
+      vinyl.classList.toggle("playing", isPlaying);
+      updatePlaylistActive();
+    }
+
+    function updateProgress() {
+      const { currentTime, duration } = audio;
+      const percent = duration ? (currentTime / duration) * 100 : 0;
+      progressFill.style.width = `${percent}%`;
+      currentTimeEl.textContent = formatTime(currentTime);
+      durationEl.textContent = formatTime(duration);
+      syncTimedLyrics(currentTime);
+    }
+
+    function loadTrack(index, autoplay = false) {
+      audio.pause();
+      audio.currentTime = 0;
+      currentIndex = index;
+      const track = tracks[currentIndex];
+      audio.src = track.src;
+      audio.load();
+      coverImg.src = track.cover || "";
+      titleEl.textContent = track.title;
+      artistEl.textContent = track.artist;
+      if (track.timedLyrics && track.timedLyrics.length) {
+        renderTimedLyrics(track.timedLyrics);
+      } else {
+        renderStaticLyrics(track.lyrics || "");
+      }
+      updatePlaylistActive();
+      progressFill.style.width = "0%";
+      currentTimeEl.textContent = "00:00";
+      durationEl.textContent = "00:00";
+      if (autoplay) {
+        audio.play();
+      } else {
+        updatePlayState();
+      }
+    }
+
+    function setPlaylistOpen(open) {
+      playlistOverlay.classList.toggle("show", open);
+      playlistOverlay.setAttribute("aria-hidden", open ? "false" : "true");
+      document.body.classList.toggle("playlist-open", open);
+    }
+
+    function playNext(forward = true) {
+      const total = tracks.length;
+      const nextIndex = forward
+        ? (currentIndex + 1) % total
+        : (currentIndex - 1 + total) % total;
+      loadTrack(nextIndex, true);
+    }
+
+    playBtn.addEventListener("click", () => {
+      if (audio.paused) {
+        audio.play();
+      } else {
+        audio.pause();
+      }
+    });
+
+    prevBtn.addEventListener("click", () => playNext(false));
+    nextBtn.addEventListener("click", () => playNext(true));
+    openPlaylistBtn.addEventListener("click", () => setPlaylistOpen(true));
+    closePlaylistBtn.addEventListener("click", () => setPlaylistOpen(false));
+    playlistOverlay.addEventListener("click", (event) => {
+      if (event.target === playlistOverlay) {
+        setPlaylistOpen(false);
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        setPlaylistOpen(false);
+      }
+    });
+
+    audio.addEventListener("play", updatePlayState);
+    audio.addEventListener("pause", updatePlayState);
+    audio.addEventListener("ended", () => playNext(true));
+    audio.addEventListener("timeupdate", updateProgress);
+    audio.addEventListener("loadedmetadata", updateProgress);
+    window.addEventListener("resize", () => {
+      if (currentTimedLyrics && currentTimedLyrics.length) {
+        applyCenterLyricPadding();
+        syncTimedLyrics(audio.currentTime);
+      }
+    });
+
+    progressBar.addEventListener("click", (e) => {
+      if (!Number.isFinite(audio.duration) || audio.duration === 0) return;
+      const rect = progressBar.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      audio.currentTime = audio.duration * Math.min(Math.max(ratio, 0), 1);
+      updateProgress();
+    });
+
+    window.addEventListener("load", () => {
+      renderPlaylist();
+      loadTrack(0);
+    });
+  </script>
+</body>
+</html>
